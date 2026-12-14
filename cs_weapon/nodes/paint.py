@@ -374,6 +374,9 @@ def build_nodes(mat, skin, legacy, progs=None):
                                        _num(final.get("g_flIridescentScale", 1.0), 1.0),
                                        _num(final.get("g_flIridescentHueShift", 0.0)))
             g.feed(bsdf.inputs["Specular Tint"], g.vec(*tint))
+        albedo = ambient_occlusion(g, final, var, albedo, metal)
+    else:
+        albedo = ambient_occlusion(g, final, var, albedo)
     g.feed(bsdf.inputs["Base Color"], g.vec(*albedo))
     g.flush()
     group.finish(nt, shader, (g.origin[0] + 62 * g.COLUMN, 0.0))
@@ -400,14 +403,17 @@ def build_vanilla(mat, skin, legacy=False):
         return node
 
     col = image("g_tColor", "color", True, 40)
-    if col is not None:
-        nt.links.new(col.outputs[0], bsdf.inputs["Base Color"])
+    metal = 0.0
     met = image("g_tMetalness", "metalness", False, 40)
     if met is not None:
         r, m, _ = g.sep(g.socket(met.outputs[0], "v", 41))
         lo, hi = (tuple(target.get("g_vMetalnessRemapRange", (0.0, 1.0))) + (0.0, 1.0))[:2]
+        metal = g.mix(float(lo), float(hi), m)
         g.feed(bsdf.inputs["Roughness"], r)
-        g.feed(bsdf.inputs["Metallic"], g.mix(float(lo), float(hi), m))
+        g.feed(bsdf.inputs["Metallic"], metal)
+    if col is not None:
+        albedo = ambient_occlusion(g, target, var, g.sep(g.socket(col.outputs[0], "v", 41)), metal)
+        g.feed(bsdf.inputs["Base Color"], g.vec(*albedo))
     nrm = image("g_tNormal", "normal", False, 40)
     if nrm is not None:
         nm = g.node("ShaderNodeNormalMap", 59)
@@ -416,6 +422,20 @@ def build_vanilla(mat, skin, legacy=False):
     outn = g.node("ShaderNodeOutputMaterial", 61)
     nt.links.new(bsdf.outputs[0], outn.inputs[0])
     return {"kind": "vanilla", "skin": skin.id, "legacy": bool(legacy)}
+
+
+def ambient_occlusion(g, final, var, rgb, metal=0.0):
+    """g_tAmbientOcclusion.x of the final material on the diffuse colour.
+    In game it darkens only indirect diffuse light, which dominates the
+    inspect view; it also carries painted detail the mesh lacks (bore of
+    the legacy M4A1-S silencer). Metals keep their colour (specular)."""
+    path = final.get("g_tAmbientOcclusion") or var.textures.get("vanilla_ambientocclusion")
+    img = _image(path if isinstance(path, str) else "", False)
+    if img is None:
+        return list(rgb)
+    rgb_ao, _alpha = g.texture(img)
+    ao = g.mix(g.sep(rgb_ao)[0], 1.0, metal)
+    return [c * ao for c in rgb]
 
 
 def pearlescence(g, rgb, scale, mask, normal=None):

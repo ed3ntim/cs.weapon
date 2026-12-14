@@ -140,6 +140,32 @@ class PatternAddressTests(unittest.TestCase):
         _ext, uv = paint.pattern_address(g, g.wrap((0.2, 1.25, 0.0)), "REPEAT", "MIRROR", size=(1024, 512))
         self.assertAlmostEqual(uv.const[1], 0.75, places=6)  # mirrored second tile
 
+    def test_ambient_occlusion_on_diffuse(self):
+        # g_tAmbientOcclusion.x darkens the diffuse colour (bore of the legacy
+        # M4A1-S silencer); no texture leaves the colour alone
+        import tempfile
+        from types import SimpleNamespace
+        from cs_weapon.nodes import paint
+        from cs_weapon.nodes.expr import Graph
+        mat = bpy.data.materials.new("ao test")
+        mat.use_nodes = True
+        self.addCleanup(bpy.data.materials.remove, mat)
+        g = Graph(mat.node_tree)
+        var = SimpleNamespace(textures={})
+        rgb = [0.5, 0.6, 0.7]
+        self.assertEqual(paint.ambient_occlusion(g, {}, var, rgb), rgb)
+        img = bpy.data.images.new("ao_test", 4, 4)
+        self.addCleanup(bpy.data.images.remove, img)
+        path = os.path.join(tempfile.mkdtemp(), "ao_test.png")
+        img.filepath_raw, img.file_format = path, "PNG"
+        img.save()
+        out = paint.ambient_occlusion(g, {"g_tAmbientOcclusion": path}, var, rgb)
+        self.assertNotEqual(out, rgb)
+        g.feed(mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"], g.vec(*out))
+        g.flush()
+        self.assertTrue(any(n.type == "TEX_IMAGE" and n.image and n.image.name == "ao_test.png (data)"
+                            for n in mat.node_tree.nodes))
+
     def test_case_hardening_ramp_clamps(self):
         # the shader's ramp sampler clamps (AddressU/V 2); Glock AXIA reads
         # it at V 1..2 and must stay on the blue edge rows
