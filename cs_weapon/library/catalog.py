@@ -372,6 +372,12 @@ class Skin:
         return self.weapon.missing_files() + self.paint_kit.missing_files()
 
 
+# CS2 moved some knife finishes to paint kits of their own (aq_oiled_knife
+# ...), same finish and wear range as the original. Libraries exported
+# before that only know the original kit.
+KNIFE_KITS = {1478: 5, 1479: 12, 1480: 42, 1481: 43, 1482: 44, 1483: 77}
+
+
 def skin_id(weapon_id, paint_kit_id):
     return f"{weapon_id}:{paint_kit_id}"
 
@@ -482,7 +488,8 @@ class Catalog:
         weapon = self.weapon_by_def_index(def_index)
         if weapon is None:
             return None
-        return self.skins.get(skin_id(weapon.id, paint_index))
+        return (self.skins.get(skin_id(weapon.id, paint_index))
+                or self.skins.get(skin_id(weapon.id, KNIFE_KITS.get(paint_index))))
 
     def weapon_types(self):
         present = {w.type for w in self.weapons.values()}

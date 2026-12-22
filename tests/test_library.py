@@ -64,6 +64,28 @@ class CoreLibraryTests(unittest.TestCase):
         self.assertEqual(kit.style_name, "Anodized Airbrushed")
 
 
+class KnifeKitTests(unittest.TestCase):
+    def test_knife_kit_of_a_link_finds_the_original_kit(self):
+        # Reported link: Karambit Case Hardened, now paint kit 1482 (was 44).
+        import inspect_link
+        item = inspect_link.parse_item("steam://run/730//+csgo_econ_action_preview%20716192FCD8F3CA70698A7251BB"
+                                       "7A59774172498EB6B2837231BD771966017901680FBA")
+        self.assertEqual((item["defindex"], item["paintindex"], item["paintseed"]), (507, 1482, 844))
+        lib = {"version": 1, "weapons": [{"id": "k", "name": "Karambit", "def_index": 507}],
+               "paint_kits": [{"id": 44}], "skins": [{"weapon": "k", "paint_kit": 44}]}
+        with tempfile.TemporaryDirectory() as d:
+            def load():
+                with open(os.path.join(d, "catalog.json"), "w", encoding="utf-8") as fh:
+                    json.dump(lib, fh)
+                return C.Catalog().load(d)
+            self.assertEqual(load().skin_for_item(507, 1482).id, "k:44")
+            self.assertIsNone(load().skin_for_item(507, 1483), "original kit not in the library")
+            # a library exported with the new kits uses them
+            lib["paint_kits"].append({"id": 1482})
+            lib["skins"].append({"weapon": "k", "paint_kit": 1482})
+            self.assertEqual(load().skin_for_item(507, 1482).id, "k:1482")
+
+
 class MergeTests(unittest.TestCase):
     def _lib(self, d, data):
         with open(os.path.join(d, "catalog.json"), "w", encoding="utf-8") as fh:

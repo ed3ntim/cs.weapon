@@ -109,13 +109,14 @@ class StickerGlitterTests(unittest.TestCase):
         self.assertEqual([(n.bl_idname, n.operation) for n in users], [("ShaderNodeMath", "SUBTRACT")])
 
     def test_holo_spectrum_v_from_the_top(self):
-        # csgo_weapon: spectrum at (G + N.V, B) in texture space, Blender v = 1 - B.
+        # csgo_weapon: spectrum at (G + N.V + V.L, B) in texture space, Blender v = 1 - B.
         from cs_weapon.nodes import sticker_groups as SG
         tree = SG.ensure_group("HOLO_COORDS")
         self.assertFalse(any(n.bl_idname == "ShaderNodeTangent" for n in tree.nodes))
         sep = next(n for n in tree.nodes if n.bl_idname == "ShaderNodeSeparateColor")
         blue = [l.to_node for l in tree.links if l.from_node == sep and l.from_socket.name == "Blue"]
         self.assertEqual([(n.bl_idname, n.operation) for n in blue], [("ShaderNodeMath", "SUBTRACT")])
+        self.assertIn("Light Direction", {s.name for s in tree.interface.items_tree if s.item_type == "SOCKET"})
 
 
 class PatternAddressTests(unittest.TestCase):
