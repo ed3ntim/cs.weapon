@@ -54,54 +54,10 @@ def _load_image(path, colorspace):
     return img
 
 
-def is_intact(mat):
-    """Whether a weapon material still renders. Users can delete its nodes;
-    a copy of such a material would break every new weapon of that skin.
-    shortcut: finds a missing shader or output, not single deleted nodes
-    in between; store a node count in the spec if that gets reported."""
-    if mat.node_tree is None:
-        return False
-
-    def ends_in(tree, kind):
-        return any(n.type == kind and any(i.is_linked for i in n.inputs) for n in tree.nodes)
-
-    if not ends_in(mat.node_tree, "OUTPUT_MATERIAL"):
-        return False
-    if (spec_of(mat) or {}).get("kind") in ("paint", glove.KIND):
-        tree = group.group_tree(mat)
-        return tree is not None and ends_in(tree, "GROUP_OUTPUT")
-    return any(n.type == "BSDF_PRINCIPLED" for n in mat.node_tree.nodes)
-
-
-def find_cached(skin, legacy=False):
-    """An existing material of the same skin and mesh variant, or None.
-    Building a paint material evaluates the whole shader; copying an
-    existing one is instant (seed and wear are set afterwards)."""
-    legacy = bool(legacy)
-    for mat in bpy.data.materials:
-        if utils.PROP_SPEC not in mat:
-            continue
-        spec = spec_of(mat)
-        if spec and spec.get("skin") == skin.id and bool(spec.get("legacy")) == legacy and is_intact(mat):
-            return mat
-    return None
-
-
-def get(skin, legacy=False):
-    """Material for a newly spawned weapon: a copy of a cached one, or new."""
-    cached = find_cached(skin, legacy)
-    if cached is not None:
-        mat = group.copy_material(cached)
-        mat.name = skin.name
-        from . import sticker_layer
-        if not sticker_layer.has_layer(mat):  # else the sticker rebuild adds it
-            gap.ensure_nodes(mat)
-        return mat
-    return build(skin, legacy)
-
-
 def build(skin, legacy=False, name=None):
-    """Create a new material for a skin."""
+    """Create a new material for a skin. Always from the library, never a copy
+    of one in the file: users edit those, and every new weapon of the skin
+    would inherit the edits."""
     mat = _build(skin, legacy, name)
     gap.ensure_nodes(mat)
     return mat
@@ -126,16 +82,6 @@ def _build(skin, legacy, name):
     return mat
 
 
-def _find_glove(skin, hand):
-    for mat in bpy.data.materials:
-        if utils.PROP_SPEC in mat:
-            spec = spec_of(mat)
-            if (spec and spec.get("kind") == glove.KIND and spec.get("skin") == skin.id
-                    and spec.get("hand") == hand and is_intact(mat)):
-                return mat
-    return None
-
-
 def get_glove(skin):
     """Materials of a glove skin: {model material name: material}. Empty
     when the library has no glove shader (the model keeps its own)."""
@@ -144,12 +90,6 @@ def get_glove(skin):
     for name, m in info.materials.items():
         attrs = m["attributes"]
         hand = info.hand(name)
-        cached = _find_glove(skin, hand)
-        if cached is not None:
-            mat = group.copy_material(cached)
-            mat.name = f"{skin.name} ({hand})"
-            out[name] = mat
-            continue
         progs = glove.programs(skin, attrs)
         if progs is None:
             print(f"cs.weapon: no supported glove shader for {skin.id}, the model keeps its own material")

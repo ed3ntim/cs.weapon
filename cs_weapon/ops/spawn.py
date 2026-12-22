@@ -312,7 +312,7 @@ def _assign_material(obj, mat):
 def _materials(skin, legacy):
     if skin.weapon.is_glove:
         return material.get_glove(skin)
-    return material.get(skin, legacy)
+    return material.build(skin, legacy)
 
 
 def spawn(context, skin, seed_value=0, wear_value=0.01, location=None, rigged=False):

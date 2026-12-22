@@ -10,7 +10,7 @@ from mathutils import Vector
 
 from cs_weapon import utils
 from cs_weapon.library import registry
-from cs_weapon.nodes import group, material
+from cs_weapon.nodes import material
 from cs_weapon.ops import duplicates, modules, spawn
 
 
@@ -218,40 +218,23 @@ class BlenderTests(unittest.TestCase):
         obj.cs_weapon.seed = 12  # no live values, must not fail
         self.assertTrue(material.apply_seed(mat, 12))
 
-    def test_second_spawn_copies_cached_material(self):
-        a = self._spawn("demo_rifle:90001")
-        b = self._spawn("demo_rifle:90001")
-        ma, mb = a.material_slots[0].material, b.material_slots[0].material
-        self.assertIsNot(ma, mb)
-        self.assertEqual(len(ma.node_tree.nodes), len(mb.node_tree.nodes))
-        self.assertEqual(material.spec_of(mb)["skin"], "demo_rifle:90001")
-
-    def test_emptied_material_is_not_copied(self):
+    def test_new_spawn_ignores_edited_materials(self):
         # User report: nodes deleted, file saved, every new spawn was black.
         for sid in ("demo_rifle:90001", "demo_rifle:0"):
-            for keep in ((), ("OUTPUT_MATERIAL",)):
-                with self.subTest(skin=sid, keep=keep):
-                    a = self._spawn(sid)
-                    broken = a.material_slots[0].material
-                    for n in list(broken.node_tree.nodes):
-                        if n.type not in keep:
-                            broken.node_tree.nodes.remove(n)
-                    self.assertFalse(material.is_intact(broken))
-                    b = self._spawn(sid)
-                    self.assertTrue(material.is_intact(b.material_slots[0].material))
-                    spawn.reskin(a, registry.get_catalog().skins[sid])
-                    self.assertTrue(material.is_intact(a.material_slots[0].material), "Apply repairs the weapon")
-
-    def test_paint_group_must_be_intact(self):
-        mat = bpy.data.materials.new("paint")
-        mat.use_nodes = True
-        mat[utils.PROP_SPEC] = '{"kind": "paint"}'
-        tree = group.tree_for(mat, "paint")
-        self.assertFalse(material.is_intact(mat), "group output not connected")
-        group.finish(tree, tree.nodes.new("ShaderNodeBsdfPrincipled").outputs[0], (0, 0))
-        self.assertTrue(material.is_intact(mat))
-        tree.nodes.clear()
-        self.assertFalse(material.is_intact(mat), "nodes inside the group deleted")
+            with self.subTest(skin=sid):
+                a = self._spawn(sid)
+                ma = a.material_slots[0].material
+                clean = sorted(n.bl_idname for n in ma.node_tree.nodes)
+                ma.node_tree.nodes.new("ShaderNodeValue")  # small edit
+                mb = self._spawn(sid).material_slots[0].material
+                self.assertIsNot(ma, mb)
+                self.assertEqual(sorted(n.bl_idname for n in mb.node_tree.nodes), clean)
+                ma.node_tree.nodes.clear()
+                mb = self._spawn(sid).material_slots[0].material
+                self.assertEqual(sorted(n.bl_idname for n in mb.node_tree.nodes), clean)
+                spawn.reskin(a, registry.get_catalog().skins[sid])
+                fixed = a.material_slots[0].material
+                self.assertEqual(sorted(n.bl_idname for n in fixed.node_tree.nodes), clean, "Apply repairs the weapon")
 
     def test_duplicate_gets_own_material(self):
         a = self._spawn("demo_rifle:90001")
@@ -371,7 +354,7 @@ class BlenderTests(unittest.TestCase):
             self.assertAlmostEqual(nodes[sticker_layer.node_name(1, "SCALE")].outputs[0].default_value, 2.0)
             self.assertAlmostEqual(nodes[sticker_layer.node_name(1, "ROT")].outputs[0].default_value, 0.25)
             self.assertAlmostEqual(nodes[sticker_layer.node_name(1, "OX")].outputs[0].default_value, 0.25)
-            # a second weapon copies the cached material, without the first one's stickers
+            # a second weapon does not get the first one's stickers
             other = self._spawn("demo_rifle:90001")
             self.assertFalse(sticker_layer.has_layer(other.material_slots[0].material))
             # reskin keeps the stickers
