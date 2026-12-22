@@ -54,6 +54,25 @@ def _load_image(path, colorspace):
     return img
 
 
+def is_intact(mat):
+    """Whether a weapon material still renders. Users can delete its nodes;
+    a copy of such a material would break every new weapon of that skin.
+    shortcut: finds a missing shader or output, not single deleted nodes
+    in between; store a node count in the spec if that gets reported."""
+    if mat.node_tree is None:
+        return False
+
+    def ends_in(tree, kind):
+        return any(n.type == kind and any(i.is_linked for i in n.inputs) for n in tree.nodes)
+
+    if not ends_in(mat.node_tree, "OUTPUT_MATERIAL"):
+        return False
+    if (spec_of(mat) or {}).get("kind") in ("paint", glove.KIND):
+        tree = group.group_tree(mat)
+        return tree is not None and ends_in(tree, "GROUP_OUTPUT")
+    return any(n.type == "BSDF_PRINCIPLED" for n in mat.node_tree.nodes)
+
+
 def find_cached(skin, legacy=False):
     """An existing material of the same skin and mesh variant, or None.
     Building a paint material evaluates the whole shader; copying an
@@ -63,7 +82,7 @@ def find_cached(skin, legacy=False):
         if utils.PROP_SPEC not in mat:
             continue
         spec = spec_of(mat)
-        if spec and spec.get("skin") == skin.id and bool(spec.get("legacy")) == legacy:
+        if spec and spec.get("skin") == skin.id and bool(spec.get("legacy")) == legacy and is_intact(mat):
             return mat
     return None
 
@@ -111,7 +130,8 @@ def _find_glove(skin, hand):
     for mat in bpy.data.materials:
         if utils.PROP_SPEC in mat:
             spec = spec_of(mat)
-            if spec and spec.get("kind") == glove.KIND and spec.get("skin") == skin.id and spec.get("hand") == hand:
+            if (spec and spec.get("kind") == glove.KIND and spec.get("skin") == skin.id
+                    and spec.get("hand") == hand and is_intact(mat)):
                 return mat
     return None
 

@@ -10,8 +10,8 @@ from mathutils import Vector
 
 from cs_weapon import utils
 from cs_weapon.library import registry
-from cs_weapon.nodes import material
-from cs_weapon.ops import duplicates, modules
+from cs_weapon.nodes import group, material
+from cs_weapon.ops import duplicates, modules, spawn
 
 
 class StickerLayerTests(unittest.TestCase):
@@ -225,6 +225,33 @@ class BlenderTests(unittest.TestCase):
         self.assertIsNot(ma, mb)
         self.assertEqual(len(ma.node_tree.nodes), len(mb.node_tree.nodes))
         self.assertEqual(material.spec_of(mb)["skin"], "demo_rifle:90001")
+
+    def test_emptied_material_is_not_copied(self):
+        # User report: nodes deleted, file saved, every new spawn was black.
+        for sid in ("demo_rifle:90001", "demo_rifle:0"):
+            for keep in ((), ("OUTPUT_MATERIAL",)):
+                with self.subTest(skin=sid, keep=keep):
+                    a = self._spawn(sid)
+                    broken = a.material_slots[0].material
+                    for n in list(broken.node_tree.nodes):
+                        if n.type not in keep:
+                            broken.node_tree.nodes.remove(n)
+                    self.assertFalse(material.is_intact(broken))
+                    b = self._spawn(sid)
+                    self.assertTrue(material.is_intact(b.material_slots[0].material))
+                    spawn.reskin(a, registry.get_catalog().skins[sid])
+                    self.assertTrue(material.is_intact(a.material_slots[0].material), "Apply repairs the weapon")
+
+    def test_paint_group_must_be_intact(self):
+        mat = bpy.data.materials.new("paint")
+        mat.use_nodes = True
+        mat[utils.PROP_SPEC] = '{"kind": "paint"}'
+        tree = group.tree_for(mat, "paint")
+        self.assertFalse(material.is_intact(mat), "group output not connected")
+        group.finish(tree, tree.nodes.new("ShaderNodeBsdfPrincipled").outputs[0], (0, 0))
+        self.assertTrue(material.is_intact(mat))
+        tree.nodes.clear()
+        self.assertFalse(material.is_intact(mat), "nodes inside the group deleted")
 
     def test_duplicate_gets_own_material(self):
         a = self._spawn("demo_rifle:90001")
