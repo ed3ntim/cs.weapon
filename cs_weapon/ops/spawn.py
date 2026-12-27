@@ -8,6 +8,8 @@ material (object-linked slot), so seed and wear stay independent.
 
 Gloves are one mesh with a material per hand (and the bare arm, which
 keeps the model's material): both hand slots get their own material.
+A single glove (``hand`` LEFT or RIGHT) uses templates of its own, cut from
+the pair's mesh and skeleton and centred on the glove.
 
 Rigged weapons and gloves (``rigged=True``, library with <model>.rig.glb): the same
 meshes with vertex groups come from the rig glb, the weapon object is
@@ -23,7 +25,7 @@ meshes, charm) stay children of the weapon object but follow
 import os
 
 import bpy
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 from .. import utils
 from ..nodes import gap, material
@@ -32,6 +34,7 @@ from . import modules
 PROP_MATRIX = "cs_weapon_matrix"  # on template meshes/armatures: world matrix from the import
 PROP_RIG = "cs_weapon_rig"        # on rig armature objects and actions: template key of the rig
 PROP_CLIP = "cs_weapon_clip"      # on rig actions: clip name in the model (reload, shoot ...)
+PROP_HAND = "cs_weapon_hand"      # on template meshes of a single glove: LEFT or RIGHT
 RIG_CONSTRAINT = "cs.weapon Rig"  # Armature constraint of rigid parts on a rigged weapon
 RIG_BONE = "weapon_offset"        # bone of all attachments
 RIG_BONE_HEURISTIC = "BLENDER"    # glTF bone heuristic of every import (rigs: cs.anim reads it)
@@ -52,10 +55,18 @@ def _flat(matrix):
     return [v for row in matrix for v in row]
 
 
+def _leave_edit_mode():
+    if bpy.context.mode != "OBJECT":
+        bpy.ops.object.mode_set(mode="OBJECT")
+
+
 def _import_templates(model_path):
     """Import a glb, keep every mesh as template, remove the import objects.
     An armature (rig glb) is kept as template too, its actions get a fake
     user. Returns {object name: mesh}."""
+    # The importer would leave edit mode itself, and the edited object then
+    # counted as imported and was removed below.
+    _leave_edit_mode()
     before = set(bpy.data.objects)
     actions_before = set(bpy.data.actions)
     colls_before = set(bpy.data.collections)
@@ -86,8 +97,10 @@ def _model_path(weapon, rigged):
     return weapon.rig_path() if rigged else weapon.model_path()
 
 
-def _mesh_for(weapon, legacy, rigged=False):
+def _mesh_for(weapon, legacy, rigged=False, hand="BOTH"):
     """Template mesh of a weapon (HD or legacy), importing on first use."""
+    if weapon.is_glove and hand != "BOTH":
+        return _hand_mesh(weapon, rigged, hand)
     path = _model_path(weapon, rigged)
     suffix = weapon.glove.mesh if weapon.is_glove else (weapon.variant(legacy).mesh or "")
     key = _template_key(path, suffix)
@@ -118,19 +131,100 @@ def _mesh_for(weapon, legacy, rigged=False):
 
 def _strip_arm(mesh, keep):
     """Remove the faces of the bare arm (materials other than the hands)."""
-    import bmesh
     slots = {i for i, m in enumerate(mesh.materials) if m is None or _base_name(m.name) not in keep}
-    if not slots:
-        return
+    if slots:
+        _delete_faces(mesh, lambda f: f.material_index in slots, slots)
+
+
+def _delete_faces(mesh, drop, slots):
+    """Delete the faces ``drop(face)`` picks and the material ``slots``."""
+    import bmesh
     bm = bmesh.new()
     bm.from_mesh(mesh)
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in slots], context="FACES")
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if drop(f)], context="FACES")
     loose = [v for v in bm.verts if not v.link_faces]
     bmesh.ops.delete(bm, geom=loose, context="VERTS")
     bm.to_mesh(mesh)
     bm.free()
     for i in sorted(slots, reverse=True):
         mesh.materials.pop(index=i)
+
+
+def _on_hand(point, hand):
+    """The model's left hand is at +X. The materials do not tell the hand:
+    three glove models have them swapped, one mixes them."""
+    return (point.x > 0.0) == (hand == "LEFT")
+
+
+def _hand_center(pair, hand):
+    """Middle of one glove of the pair, in the model's world space."""
+    matrix = template_matrix(pair)
+    points = [p for p in (matrix @ v.co for v in pair.vertices) if _on_hand(p, hand)]
+    if not points:
+        raise RuntimeError(f"no {hand.lower()} glove in {pair.name}")
+    return Vector([(min(axis) + max(axis)) / 2 for axis in zip(*points)])
+
+
+def _to_origin(data, center):
+    """Move template data (mesh or armature) so that ``center`` is its origin."""
+    matrix = template_matrix(data)
+    data.transform(matrix.inverted_safe() @ Matrix.Translation(-center) @ matrix)
+
+
+def _hand_mesh(weapon, rigged, hand):
+    """Template mesh of a single glove, cut from the pair on first use."""
+    key = _template_key(_model_path(weapon, rigged), f"{weapon.glove.mesh}|{hand}")
+    mesh = _find_template(key)
+    if mesh is not None:
+        return mesh
+    pair = _mesh_for(weapon, False, rigged)
+    if pair is None:
+        return None
+    center = _hand_center(pair, hand)
+    matrix = template_matrix(pair)
+    mesh = pair.copy()
+    mesh.name = f"{pair.name} {hand.title()}"
+    mesh[utils.PROP_MODEL] = key
+    mesh[PROP_HAND] = hand
+    used = {p.material_index for p in pair.polygons if _on_hand(matrix @ p.center, hand)}
+    _delete_faces(mesh, lambda f: not _on_hand(matrix @ f.calc_center_median(), hand),
+                  set(range(len(mesh.materials))) - used)
+    _to_origin(mesh, center)
+    return mesh
+
+
+def _hand_armature(weapon, hand):
+    """Template armature of a single glove: the arm bones of its side."""
+    key = f"{rig_key(weapon)}{hand}"
+    for arm in bpy.data.armatures:
+        if arm.get(utils.PROP_MODEL) == key:
+            return arm
+    pair, mesh = armature_for(weapon), _mesh_for(weapon, False, rigged=True)
+    if pair is None or mesh is None:
+        return None
+    center = _hand_center(mesh, hand)
+    matrix = template_matrix(pair)
+    data = pair.copy()
+    data.name = f"{pair.name} {hand.title()}"
+    data[utils.PROP_MODEL] = key
+    # Bones can only be removed in edit mode, on an object of the view layer.
+    layer = bpy.context.view_layer
+    _leave_edit_mode()
+    active = layer.objects.active
+    obj = bpy.data.objects.new(data.name, data)
+    bpy.context.scene.collection.objects.link(obj)
+    layer.objects.active = obj
+    try:
+        bpy.ops.object.mode_set(mode="EDIT")
+        bones = data.edit_bones
+        for bone in [b for b in bones if not _on_hand(matrix @ b.head, hand)]:
+            bones.remove(bone)
+        bpy.ops.object.mode_set(mode="OBJECT")
+    finally:
+        bpy.data.objects.remove(obj, do_unlink=True)
+        layer.objects.active = active
+    _to_origin(data, center)
+    return data
 
 
 def _suffix_of(object_name, weapon):
@@ -151,11 +245,13 @@ def rig_actions(weapon):
     return [a for a in bpy.data.actions if key and a.get(PROP_RIG) == key]
 
 
-def armature_for(weapon):
+def armature_for(weapon, hand="BOTH"):
     """Template armature data of a weapon's rig, importing on first use."""
     key = rig_key(weapon)
     if not key:
         return None
+    if weapon.is_glove and hand != "BOTH":
+        return _hand_armature(weapon, hand)
     for arm in bpy.data.armatures:
         if arm.get(utils.PROP_MODEL) == key:
             return arm
@@ -200,7 +296,7 @@ def follow_rig_children(weapon_obj):
 
 def _rig(context, weapon, name, mesh, obj):
     """New armature object for a weapon and the weapon object under it."""
-    data = armature_for(weapon)
+    data = armature_for(weapon, _hand_of(mesh))
     if data is None:
         raise RuntimeError(f"no skeleton in {weapon.rig_path()}")
     arm = bpy.data.objects.new(f"{name} Rig", data)
@@ -247,9 +343,13 @@ def template_matrix(mesh):
     return Matrix.Identity(4)
 
 
-def _skin_mesh(skin, rigged=False):
+def _hand_of(mesh):
+    return mesh.get(PROP_HAND, "BOTH") if mesh is not None else "BOTH"
+
+
+def _skin_mesh(skin, rigged=False, hand="BOTH"):
     legacy = uses_legacy(skin)
-    mesh = _mesh_for(skin.weapon, legacy, rigged)
+    mesh = _mesh_for(skin.weapon, legacy, rigged, hand)
     if mesh is None:
         raise RuntimeError(f"no mesh for {skin.weapon.id} ({'legacy' if legacy else 'hd'}) "
                            f"in {skin.weapon.model_path()}")
@@ -280,6 +380,9 @@ def _assign_glove(obj, mats):
             _set_slot(slot, mat)
         elif slot.link == "OBJECT":
             _set_slot(slot, None)  # back to the model's own material
+    for mat in set(mats.values()):
+        if mat.users == 0:  # the other hand of a single glove
+            bpy.data.materials.remove(mat)
 
 
 def _assign_material(obj, mat):
@@ -315,11 +418,12 @@ def _materials(skin, legacy):
     return material.build(skin, legacy)
 
 
-def spawn(context, skin, seed_value=0, wear_value=0.01, location=None, rigged=False):
+def spawn(context, skin, seed_value=0, wear_value=0.01, location=None, rigged=False, hand="BOTH"):
     """Create a weapon object for a skin. Returns the object (with
-    ``rigged`` parented to a new armature object, see rig_of)."""
+    ``rigged`` parented to a new armature object, see rig_of). ``hand``
+    (BOTH, LEFT, RIGHT) only matters for gloves."""
     rigged = rigged and skin.weapon.has_rig()
-    mesh, legacy = _skin_mesh(skin, rigged)
+    mesh, legacy = _skin_mesh(skin, rigged, hand)
     obj = bpy.data.objects.new(skin.name, mesh)
     utils.weapon_collection(context).objects.link(obj)
     if rigged:
@@ -354,12 +458,13 @@ def reskin(obj, skin):
     if arm is not None and not skin.weapon.has_rig():
         _unrig(obj)
         arm = None
-    mesh, legacy = _skin_mesh(skin, rigged=arm is not None)
+    hand = _hand_of(obj.data)
+    mesh, legacy = _skin_mesh(skin, rigged=arm is not None, hand=hand)
     if arm is not None and arm.get(PROP_RIG) != rig_key(skin.weapon):
         # another weapon: its skeleton; the old clip does not fit
         if arm.animation_data is not None:
             arm.animation_data.action = None
-        arm.data = armature_for(skin.weapon)
+        arm.data = armature_for(skin.weapon, hand)
         arm[PROP_RIG] = rig_key(skin.weapon)
         if old_name and arm.name.startswith(old_name):
             arm.name = skin.name + arm.name[len(old_name):]

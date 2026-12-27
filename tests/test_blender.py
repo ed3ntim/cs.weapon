@@ -6,7 +6,7 @@ import os
 import unittest
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 from cs_weapon import utils
 from cs_weapon.library import registry
@@ -757,6 +757,115 @@ class BlenderTests(unittest.TestCase):
             finally:
                 weapon.rig = ""
                 bpy.context.window_manager.cs_weapon.rigged = False
+
+    def test_rig_import_keeps_the_edited_object(self):
+        import tempfile
+        weapon = registry.get_catalog().weapons["demo_rifle"]
+        with tempfile.TemporaryDirectory() as d:
+            weapon.rig = self._rig_glb(d)
+            state = bpy.context.window_manager.cs_weapon
+            try:
+                bpy.ops.mesh.primitive_cube_add()
+                bpy.context.object.name = "Mine"
+                bpy.ops.object.mode_set(mode="EDIT")
+                state.rigged = True
+                self._spawn("demo_rifle:90001")
+                self.assertIn("Mine", bpy.data.objects)
+            finally:
+                weapon.rig = ""
+                state.rigged = False
+
+    def _glove_glb(self, folder):
+        """A pair of gloves (cubes at x = +-0.5, z = 1) with an arm skeleton.
+        The materials name the wrong hand and one face uses the other hand's."""
+        import bmesh
+        me = bpy.data.meshes.new("viewmodel")
+        bm = bmesh.new()
+        for x in (0.5, -0.5):
+            bmesh.ops.create_cube(bm, size=0.2, matrix=Matrix.Translation((x, 0, 1)))
+        bm.to_mesh(me)
+        bm.free()
+        for name in ("glove_l", "glove_r"):
+            me.materials.append(bpy.data.materials.new(name))
+        for f in me.polygons:
+            f.material_index = 1 if f.center.x > 0 else 0
+        next(f for f in me.polygons if f.center.x < -0.55).material_index = 1
+        body = bpy.data.objects.new("viewmodel", me)
+        arm = bpy.data.objects.new("glove", bpy.data.armatures.new("glove"))
+        for o in (body, arm):
+            bpy.context.scene.collection.objects.link(o)
+        bpy.context.view_layer.objects.active = arm
+        bpy.ops.object.mode_set(mode="EDIT")
+        for side, x in (("L", 0.5), ("R", -0.5)):
+            upper = arm.data.edit_bones.new(f"arm_upper_{side}")
+            upper.head, upper.tail = (x / 2, 0, 1.5), (x, 0, 1)
+            hand = arm.data.edit_bones.new(f"hand_{side}")
+            hand.head, hand.tail, hand.parent = (x, 0, 1), (x, 0, 0.9), upper
+        bpy.ops.object.mode_set(mode="OBJECT")
+        for side, sign in (("L", 1), ("R", -1)):
+            body.vertex_groups.new(name=f"hand_{side}").add(
+                [v.index for v in me.vertices if v.co.x * sign > 0], 1.0, "REPLACE")
+        body.parent = arm
+        body.modifiers.new("Armature", "ARMATURE").object = arm
+        path = os.path.join(folder, "glove.glb")
+        bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_skins=True)
+        bpy.ops.wm.read_homefile(use_empty=True)
+        return path
+
+    def _world_box(self, obj):
+        bpy.context.view_layer.update()
+        ev = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        pts = [ev.matrix_world @ v.co for v in ev.data.vertices]
+        return Vector(map(min, zip(*pts))), Vector(map(max, zip(*pts)))
+
+    def test_spawn_single_glove(self):
+        import tempfile
+        from cs_weapon.library.catalog import GloveInfo
+        weapon = registry.get_catalog().weapons["demo_rifle"]
+        cursor = Vector((3, 4, 5))
+        old_model = weapon.model
+        with tempfile.TemporaryDirectory() as d:
+            path = self._glove_glb(d)
+            state = bpy.context.window_manager.cs_weapon  # after the file was reset
+            bpy.context.scene.cursor.location = cursor
+            weapon.model = weapon.rig = path
+            weapon.glove = GloveInfo({"mesh": "viewmodel", "materials": {
+                "glove_l": {"attributes": {"left": "1"}}, "glove_r": {}}}, d)
+            try:
+                for rigged in (False, True):
+                    for hand, side in (("LEFT", "L"), ("RIGHT", "R")):
+                        with self.subTest(hand=hand, rigged=rigged):
+                            state.rigged, state.hand = rigged, hand
+                            obj = self._spawn("demo_rifle:90001")
+                            self.assertEqual(len(obj.data.polygons), 12)  # triangles
+                            self.assertEqual(len(obj.material_slots), 1 if side == "L" else 2)
+                            lo, hi = self._world_box(obj)
+                            self.assertLess(((lo + hi) / 2 - cursor).length, 1e-5, "centred on the cursor")
+                            self.assertAlmostEqual((hi - lo).x, 0.2, places=5)
+                            arm = spawn.rig_of(obj)
+                            self.assertEqual(arm is not None, rigged)
+                            if arm is not None:
+                                self.assertEqual({b.name for b in arm.data.bones},
+                                                 {f"arm_upper_{side}", f"hand_{side}"})
+                                wrist = arm.matrix_world @ arm.data.bones[f"hand_{side}"].head_local
+                                self.assertLess((wrist - cursor).length, 1e-5, "skeleton moved along")
+                                arm.pose.bones[f"hand_{side}"].location = (0.0, 0.3, 0.0)
+                                moved = self._world_box(obj)
+                                self.assertAlmostEqual((moved[0] - lo).length, 0.3, places=4)
+                                arm.pose.bones[f"hand_{side}"].location = (0.0, 0.0, 0.0)
+                            # another skin keeps the hand, its place and the skeleton
+                            data, bones = obj.data, arm.data if arm else None
+                            spawn.reskin(obj, registry.get_catalog().get_skin("demo_rifle:90002"))
+                            self.assertIs(obj.data, data)
+                            self.assertIs(spawn.rig_of(obj).data if arm else None, bones)
+                            self.assertLess((self._world_box(obj)[0] - lo).length, 1e-5)
+                state.hand = "BOTH"
+                pair = self._spawn("demo_rifle:90001")
+                self.assertEqual(len(pair.data.polygons), 24, "the pair's template is untouched")
+                self.assertEqual(len(spawn.rig_of(pair).data.bones), 4)
+            finally:
+                weapon.model, weapon.rig, weapon.glove = old_model, "", None
+                state.rigged, state.hand = False, "BOTH"
 
     def test_api(self):
         import tempfile

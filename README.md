@@ -85,6 +85,13 @@ model's clips (reload, shoot, inspect ...) come along as actions named
 the rig. Gloves get the game's arm skeleton (`arm_upper_L`, `hand_R`,
 fingers), the same bone names as the CS2 agents.
 
+### Single gloves
+
+With a glove selected, **Both / Left / Right** above *Spawn Weapon* picks
+the pair or one glove. A single glove is centred on the 3D cursor and, as
+armature, comes with the arm bones of its side only. *Apply to Selected*
+keeps the hand.
+
 ### Materials
 
 The skins run the game's own composite shaders (decompiled from your CS2

@@ -33,7 +33,7 @@ class CSWEAPON_OT_spawn(bpy.types.Operator):
         state = context.window_manager.cs_weapon
         try:
             spawn.spawn(context, skin, state.seed, state.wear, context.scene.cursor.location.copy(),
-                        rigged=state.rigged and skin.weapon.has_rig())
+                        rigged=state.rigged and skin.weapon.has_rig(), hand=state.hand)
         except RuntimeError as exc:
             self.report({"ERROR"}, str(exc))
             return {"CANCELLED"}
@@ -171,9 +171,10 @@ class CSWEAPON_OT_import_inspect(bpy.types.Operator):
             return {"CANCELLED"}
         kit = skin.paint_kit
         wear = min(max(item["paintwear"], kit.wear_min), kit.wear_max)
+        state = context.window_manager.cs_weapon
         try:
             obj = spawn.spawn(context, skin, min(item["paintseed"], 1000), wear,
-                              context.scene.cursor.location.copy(), rigged=context.window_manager.cs_weapon.rigged)
+                              context.scene.cursor.location.copy(), rigged=state.rigged, hand=state.hand)
         except RuntimeError as exc:
             self.report({"ERROR"}, str(exc))
             return {"CANCELLED"}

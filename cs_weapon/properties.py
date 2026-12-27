@@ -135,6 +135,11 @@ class CSWEAPON_PG_state(bpy.types.PropertyGroup):
         description="Spawn the weapon with its skeleton (bones weapon, bolt, clip, trigger ...) and "
                     "the game's weapon animations as actions, e.g. for cs.anim. Needs a library "
                     "exported with skeletons (export_cs2_weapons.py --rig)")
+    hand: EnumProperty(
+        name="Hand", default="BOTH", description="Which gloves to spawn",
+        items=[("BOTH", "Both", "Spawn the pair"),
+               ("LEFT", "Left", "Spawn only the left glove, centred on the 3D cursor"),
+               ("RIGHT", "Right", "Spawn only the right glove, centred on the 3D cursor")])
 
     # Sticker picker (cs.sticker library)
     sticker_items: CollectionProperty(type=CSWEAPON_PG_sticker_item)

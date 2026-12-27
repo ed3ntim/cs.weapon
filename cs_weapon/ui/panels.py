@@ -103,6 +103,8 @@ class CSWEAPON_PT_library(_Panel, bpy.types.Panel):
             row = col.row(align=True)
             row.prop(state, "wear")
             row.label(text=wear.tier(state.wear)[0])
+        if skin.weapon.is_glove:
+            box.row(align=True).prop(state, "hand", expand=True)
         if skin.weapon.rig:
             box.prop(state, "rigged", icon="ARMATURE_DATA")
         row = box.row(align=True)
