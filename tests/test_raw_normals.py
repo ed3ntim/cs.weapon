@@ -10,6 +10,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, os.path.join(ROOT, "cs_weapon", "exporter"))
 
 import export_cs2_weapons as E  # noqa: E402
 import fix_glove_normals as F  # noqa: E402

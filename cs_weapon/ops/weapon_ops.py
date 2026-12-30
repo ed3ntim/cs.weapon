@@ -260,5 +260,63 @@ class CSWEAPON_OT_grid_page(bpy.types.Operator):
         return {"FINISHED"}
 
 
-classes = (CSWEAPON_OT_spawn, CSWEAPON_OT_apply_skin, CSWEAPON_OT_import_inspect, CSWEAPON_OT_random_seed,
+def delete_weapon(obj):
+    """Remove a weapon with its own parts (modules, sticker meshes, armature).
+    Other objects parented to it, e.g. a charm, stay where they are."""
+    from . import modules, sticker_mesh
+    rig = spawn.rig_of(obj)
+    own = {obj} | {c for c in obj.children_recursive
+                   if modules.PROP_MODULE in c or sticker_mesh.PROP_STICKER_MESH in c}
+    if rig is not None:
+        own.add(rig)
+    others = [(c, c.matrix_world.copy()) for o in own for c in o.children if c not in own]
+    for child, matrix in others:
+        child.parent = None
+        child.matrix_world = matrix
+    for part in own:
+        bpy.data.objects.remove(part, do_unlink=True)
+
+
+class CSWEAPON_OT_delete(bpy.types.Operator):
+    bl_idname = "cs_weapon.delete"
+    bl_label = "Delete Weapon"
+    bl_description = "Delete the active weapon with its StatTrak, name tag, stickers and armature"
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        return utils.active_weapon(context) is not None and context.mode == "OBJECT"
+
+    def execute(self, context):
+        delete_weapon(utils.active_weapon(context))
+        return {"FINISHED"}
+
+
+class CSWEAPON_OT_select_in_library(bpy.types.Operator):
+    bl_idname = "cs_weapon.select_in_library"
+    bl_label = "Show in Library"
+    bl_description = "Select the active weapon's skin in the library list"
+
+    @classmethod
+    def poll(cls, context):
+        return utils.active_weapon(context) is not None
+
+    def execute(self, context):
+        from ..library import registry
+        state = context.window_manager.cs_weapon
+        skin = registry.get_catalog().get_skin(utils.active_weapon(context)[utils.PROP_SKIN])
+        if skin is not None:
+            state.filter_type = state.filter_weapon = state.filter_style = "ALL"
+            kit = skin.paint_kit
+            # words the filter knows; the list holds only the first matches
+            state.search = f"{skin.weapon.name} {kit.display} {kit.phase}".strip()
+            for i, item in enumerate(state.items):
+                if item.skin_id == skin.id:
+                    state.index = i
+                    return {"FINISHED"}
+        self.report({"WARNING"}, "Skin not found in the library")
+        return {"CANCELLED"}
+
+
+classes = (CSWEAPON_OT_spawn, CSWEAPON_OT_delete, CSWEAPON_OT_select_in_library, CSWEAPON_OT_apply_skin, CSWEAPON_OT_import_inspect, CSWEAPON_OT_random_seed,
            CSWEAPON_OT_pick_skin, CSWEAPON_OT_grid_page)

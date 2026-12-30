@@ -17,6 +17,9 @@ ADDON_DIR = os.path.dirname(os.path.abspath(__file__))
 CORE_LIBRARY_DIR = os.path.join(ADDON_DIR, "weapons", "core")
 # Only present in personal builds (tools/build_zip.py --with-weapons).
 BUNDLED_LIBRARY_DIR = os.path.join(ADDON_DIR, "weapons", "bundled")
+# Used while no library folder is set. Outside of Blender's folders: those are
+# per Blender version, and uninstalling an extension deletes its user folder.
+DEFAULT_LIBRARY_DIR = os.path.join(os.path.expanduser("~"), "cs-library", "cs_weapon")
 
 # Custom property keys.
 PROP_SKIN = "cs_weapon_skin"              # on weapon objects: skin id "weapon:paintkit"
@@ -68,12 +71,16 @@ def user_path(sub="", create=True):
     return ""
 
 
-def user_library_dir():
-    """Absolute user library path from the preferences, or '' if unset/invalid."""
+def library_target():
+    """Library folder from the preferences or the default, existing or not."""
     settings = prefs()
-    if settings is None or not settings.user_path:
-        return ""
-    path = bpy.path.abspath(settings.user_path)
+    custom = settings.user_path if settings is not None else ""
+    return bpy.path.abspath(custom) if custom else DEFAULT_LIBRARY_DIR
+
+
+def user_library_dir():
+    """The user library folder, or '' if it does not exist."""
+    path = library_target()
     return path if os.path.isdir(path) else ""
 
 
@@ -102,8 +109,8 @@ def _sticker_dirs_of(module, settings):
     out = []
     # cs.sticker keeps user_path on its preferences, or (host mode) in settings
     user = getattr(getattr(settings, "settings", settings), "user_path", "") if settings else ""
-    if user:
-        out.append(bpy.path.abspath(user))
+    out.append(bpy.path.abspath(user) if user
+               else os.path.join(os.path.expanduser("~"), "cs-library", "cs_sticker"))  # its default
     root = os.path.dirname(os.path.abspath(module.__file__)) if module and module.__file__ else ""
     if root:
         out += [os.path.join(root, "stickers", "bundled"), os.path.join(root, "stickers", "core")]

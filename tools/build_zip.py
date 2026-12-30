@@ -10,13 +10,12 @@ manifest in the sub-folder) and as a legacy add-on.
     python tools/build_zip.py
     python tools/build_zip.py --with-weapons C:/cs2_weapons   # personal full build
     python tools/build_zip.py --with-weapons C:/cs2_weapons --suffix " - all skins fullres"
-    python tools/build_zip.py --with-weapons C:/cs2_weapons_2048 --suffix " - all skins 2048px"
 
 ``--with-weapons`` bakes a library made by tools/export_cs2_weapons.py
 (or shrunk by tools/shrink_library.py) into cs_weapon/weapons/bundled/
 -> dist/cs_weapon-<version><suffix>.zip (default suffix "-full"). That
 zip contains Valve game assets: never on GitHub (tools/publish.py refuses
-it); the "all skins" zips (2048px and fullres) are shared by ed3n
+it); the "all skins" zip is shared by ed3n
 through ed3n.gallery only.
 """
 

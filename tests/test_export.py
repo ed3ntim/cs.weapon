@@ -15,7 +15,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _spec = importlib.util.spec_from_file_location("export_cs2_weapons",
-                                               os.path.join(ROOT, "tools", "export_cs2_weapons.py"))
+                                               os.path.join(ROOT, "cs_weapon", "exporter", "export_cs2_weapons.py"))
 X = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(X)
 KV3 = X.KV3
@@ -459,7 +459,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-_shader_spec = importlib.util.spec_from_file_location("cs2shader", os.path.join(ROOT, "tools", "cs2shader.py"))
+_shader_spec = importlib.util.spec_from_file_location("cs2shader", os.path.join(ROOT, "cs_weapon", "exporter", "cs2shader.py"))
 SH = importlib.util.module_from_spec(_shader_spec)
 _shader_spec.loader.exec_module(SH)
 

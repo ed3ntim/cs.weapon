@@ -10,10 +10,24 @@ them through draw_prefs(); no AddonPreferences, no uninstall button.
 Older versions kept the values directly on the AddonPreferences. Those
 stay declared there (hidden) and are moved into the settings once."""
 
+import os
+
 import bpy
 from bpy.props import BoolProperty, PointerProperty, StringProperty
 
+from . import utils
+from .kit import buttons
 from .utils import ADDON_ID
+
+
+KIT = buttons.Kit(
+    prefix="cs_weapon", title="cs.weapon", package="cs_weapon",
+    version=buttons.manifest_version(utils.ADDON_DIR), addon_dir=utils.ADDON_DIR,
+    repo="ed3ntim/cs.weapon", asset="cs_weapon.zip", website="https://ed3n.gallery/apps/cs-weapon/",
+    user_path=utils.user_path, settings=utils.prefs,
+    script=os.path.join(utils.ADDON_DIR, "exporter", "export_cs2_weapons.py"), protected=("weapons/bundled",),
+    library_path=utils.library_target, on_library=lambda: bpy.ops.cs_weapon.refresh_library(),
+    size_hint="about 30 GB while exporting", export_args=("--rig",))
 
 
 def install_location(context):
@@ -81,9 +95,15 @@ def _on_sticker_path_change(self, context):
 class CSWEAPON_PG_settings(bpy.types.PropertyGroup):
     user_path: StringProperty(
         name="Weapon Library Folder",
-        description="Folder made by tools/export_cs2_weapons.py (catalog.json, models, textures)",
+        description="Folder for the exported weapons (catalog.json, models, textures)",
         subtype="DIR_PATH",
         update=_on_path_change,
+    )
+    cs2_path: StringProperty(
+        name="CS2 Folder",
+        description="Only needed when CS2 is not found automatically: the folder "
+                    "\"Counter-Strike Global Offensive\"",
+        subtype="DIR_PATH",
     )
     sticker_path: StringProperty(
         name="Sticker Library Folder",
@@ -104,7 +124,9 @@ SETTINGS_KEYS = ("user_path", "sticker_path", "include_incomplete")
 
 def draw_prefs(layout, settings):
     """Settings UI, for the AddonPreferences and for a host add-on."""
-    layout.prop(settings, "user_path")
+    layout.prop(settings, "user_path", placeholder=utils.DEFAULT_LIBRARY_DIR)
+    KIT.draw_cs2(layout)
+    KIT.draw_library(layout)
     row = layout.row(align=True)
     row.operator("cs_weapon.refresh_library", icon="FILE_REFRESH")
     row.operator("cs_weapon.open_user_folder", icon="FILEBROWSER")
@@ -114,9 +136,6 @@ def draw_prefs(layout, settings):
     from .library import sticker_registry
     box.label(text=sticker_registry.status_text(), icon="INFO")
     box.operator("cs_weapon.refresh_stickers", icon="FILE_REFRESH")
-    col = layout.column(align=True)
-    col.label(text="Export the CS2 weapons from your own game install:", icon="INFO")
-    col.label(text="  python tools/export_cs2_weapons.py --out <folder>")
 
 
 class CSWEAPON_AP_preferences(bpy.types.AddonPreferences):
@@ -131,8 +150,11 @@ class CSWEAPON_AP_preferences(bpy.types.AddonPreferences):
 
     def draw(self, context):
         layout = self.layout
+        KIT.draw_update(layout)
+        layout.separator()
         draw_prefs(layout, self.settings)
         layout.separator()
+        KIT.draw_links(layout)
         row = layout.row()
         row.alert = True
         row.operator("cs_weapon.uninstall", icon="TRASH")
@@ -161,6 +183,7 @@ def register(host=None):
     global _standalone
     bpy.utils.register_class(CSWEAPON_PG_settings)
     _standalone = host is None
+    KIT.register(_standalone)
     if not _standalone:
         return
     bpy.utils.register_class(CSWEAPON_OT_uninstall)
@@ -172,6 +195,7 @@ def register(host=None):
 
 def unregister():
     global _standalone
+    KIT.unregister()
     if _standalone:
         bpy.utils.unregister_class(CSWEAPON_AP_preferences)
         bpy.utils.unregister_class(CSWEAPON_OT_uninstall)
