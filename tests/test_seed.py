@@ -11,6 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "cs_weapon", "library"))
 
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "cs_weapon", "kit"))
 import inspect_link  # noqa: E402
 import pattern  # noqa: E402
 import seed  # noqa: E402

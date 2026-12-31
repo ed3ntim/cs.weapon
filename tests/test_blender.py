@@ -294,7 +294,7 @@ class BlenderTests(unittest.TestCase):
         self.assertEqual(modules.available(), set())
 
     def test_import_inspect_link(self):
-        from cs_weapon.library import inspect_link
+        from cs_weapon.kit import inspect_link
         link = inspect_link.link(defindex=0, paintindex=90001, paintseed=661, paintwear=0.2,
                                  stattrak=7, nametag="demo")
         res = bpy.ops.cs_weapon.import_inspect(link=link)
@@ -617,7 +617,7 @@ class BlenderTests(unittest.TestCase):
 
     def test_inspect_link_slot_without_preset(self):
         import tempfile
-        from cs_weapon.library import inspect_link
+        from cs_weapon.kit import inspect_link
         from cs_weapon.nodes import sticker_layer
         from cs_weapon.ops import sticker_ops
         with tempfile.TemporaryDirectory() as d:
@@ -637,7 +637,7 @@ class BlenderTests(unittest.TestCase):
 
     def test_inspect_link_places_stickers(self):
         import tempfile
-        from cs_weapon.library import inspect_link
+        from cs_weapon.kit import inspect_link
         from cs_weapon.ops import sticker_ops
         with tempfile.TemporaryDirectory() as d:
             reg = self._sticker_library(d)

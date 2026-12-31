@@ -154,17 +154,18 @@ class CSWEAPON_OT_import_inspect(bpy.types.Operator):
         return context.window_manager.invoke_props_dialog(self, width=520)
 
     def execute(self, context):
-        from ..library import inspect_link, registry
+        from ..kit import inspect_link
+        from ..library import registry
         try:
             item = inspect_link.parse_item(self.link)
-        except (inspect_link.LinkError, ValueError) as exc:
+        except inspect_link.LinkError as exc:
             self.report({"ERROR"}, str(exc))
             return {"CANCELLED"}
         cat = registry.get_catalog()
         skin = cat.skin_for_item(item["defindex"], item["paintindex"])
         if skin is None:
-            self.report({"ERROR"}, f"Item {item['defindex']} with paint kit {item['paintindex']} "
-                                   "is not in the library")
+            self.report({"ERROR"}, inspect_link.other_addon(item, "cs.weapon")
+                        or f"Item {item['defindex']} with paint kit {item['paintindex']} is not in the library")
             return {"CANCELLED"}
         if skin.weapon.model_path() in skin.missing_files():
             self.report({"ERROR"}, f"Model missing: {skin.weapon.model_path()}")
@@ -199,8 +200,6 @@ class CSWEAPON_OT_import_inspect(bpy.types.Operator):
                 note += f", {error}" if error else ", charm"
                 problem = problem or bool(error)
             context.view_layer.objects.active = weapon
-        if not item["checksum_ok"]:
-            note += ", checksum mismatch"
         self.report({"WARNING" if problem else "INFO"},
                     f"{skin.name}, pattern {item['paintseed']}, float {item['paintwear']:.6f}{note}")
         return {"FINISHED"}

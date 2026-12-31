@@ -6,7 +6,7 @@ Weapon with its sticker slots and the sticker picker."""
 import bpy
 
 from .. import utils
-from ..kit import ui
+from ..kit import inspect_link, ui
 from ..library import catalog as C
 from ..library import registry, sticker_registry, wear
 
@@ -69,11 +69,7 @@ class CSWEAPON_PT_library(_Panel, bpy.types.Panel):
         layout = self.layout
         state = context.window_manager.cs_weapon
         catalog = registry.get_catalog()
-        row = layout.row(align=True)
-        row.prop(state, "inspect_link", text="", icon="LINKED", placeholder="Inspect link")
-        sub = row.row(align=True)
-        sub.enabled = bool(state.inspect_link.strip())
-        sub.operator("cs_weapon.import_inspect", text="Spawn", icon="IMPORT").link = state.inspect_link
+        inspect_link.draw(layout, state, "cs_weapon.import_inspect")
         row = layout.row(align=True)
         row.prop(state, "search", text="", icon="VIEWZOOM")
         row.prop(state, "grid", text="", icon="IMGDISPLAY" if not state.grid else "LONGDISPLAY")

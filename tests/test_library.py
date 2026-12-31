@@ -67,6 +67,7 @@ class CoreLibraryTests(unittest.TestCase):
 class KnifeKitTests(unittest.TestCase):
     def test_knife_kit_of_a_link_finds_the_original_kit(self):
         # Reported link: Karambit Case Hardened, now paint kit 1482 (was 44).
+        sys.path.insert(0, os.path.join(ROOT, "cs_weapon", "kit"))
         import inspect_link
         item = inspect_link.parse_item("steam://run/730//+csgo_econ_action_preview%20716192FCD8F3CA70698A7251BB"
                                        "7A59774172498EB6B2837231BD771966017901680FBA")

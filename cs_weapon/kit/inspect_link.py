@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Copyright (c) 2026 ed3n
-"""CS2 preview (inspect) links for arbitrary items.
+"""CS2 preview (inspect) links for arbitrary items (no bpy). Only add-ons
+that already have this file in kit/ get the copy.
 
 CS2 accepts ``csgo_econ_action_preview <HEX>`` where HEX is a zero byte,
-the protobuf ``CEconItemPreviewDataBlock`` and a 4-byte checksum. Used to
-create in-game reference views for any weapon, paint kit, seed and wear.
+the protobuf ``CEconItemPreviewDataBlock`` and a 4-byte checksum. Links
+of the Steam market carry another checksum: it says nothing about the data.
 Field numbers follow the public protobuf definition from the game files.
 """
 
@@ -33,6 +34,14 @@ REPEATED = {F_STICKERS, F_KEYCHAINS}
 S_SLOT, S_ID, S_WEAR, S_SCALE, S_ROTATION, S_TINT, S_OFFSET_X, S_OFFSET_Y, S_OFFSET_Z, S_PATTERN = range(1, 11)
 S_WRAPPED_STICKER = 12  # keychains: sticker kit id inside a Sticker Slab
 QUALITY_STATTRAK = 9
+
+# Items that are not told apart by their own definition index
+DEF_STICKER = 1209   # sticker kit id in stickers[0]
+DEF_CHARM = 1355     # charm definition index and pattern in keychains[0]
+DEF_SLAB = 4000      # Sticker Slab
+DEF_PATCH = 4609     # patch id in stickers[0]
+ADDONS = {DEF_STICKER: ("a sticker", "cs.sticker"), DEF_CHARM: ("a charm", "cs.charm"),
+          DEF_SLAB: ("a Sticker Slab", "cs.charm"), DEF_PATCH: ("a patch", "cs.agent")}
 
 
 def _varint(n):
@@ -191,8 +200,17 @@ def extract_hex(text):
 def parse_item(text):
     """Decode an inspect/preview link into a plain item dict:
     defindex, paintindex, paintseed, paintwear, stattrak (kills or None),
-    nametag, stickers, keychains, checksum_ok."""
-    fields, ok = decode(extract_hex(text))
+    nametag, stickers, keychains, checksum_ok. Raises LinkError."""
+    data = extract_hex(text)
+    try:
+        return _item(*decode(data))
+    except LinkError:
+        raise
+    except (ValueError, TypeError, IndexError, struct.error) as exc:
+        raise LinkError("The inspect link is damaged or incomplete") from exc
+
+
+def _item(fields, ok):
     if F_DEFINDEX not in fields:
         raise LinkError("Link data has no item definition")
     quality = int(fields.get(F_QUALITY, 0))
@@ -210,3 +228,22 @@ def parse_item(text):
         "keychains": [_sticker(s) for s in fields.get(F_KEYCHAINS, [])],
         "checksum_ok": ok,
     }
+
+
+def other_addon(item, own):
+    """Message when the item of a link belongs to another add-on, else ""."""
+    known = ADDONS.get(item["defindex"])
+    if known is None:
+        weapon = item["paintindex"] or item["defindex"] < 1000
+        known = ("a weapon or gloves", "cs.weapon") if weapon else ("probably an agent", "cs.agent")
+    what, addon = known
+    return "" if addon == own else f"This link is {what}, use {addon}"
+
+
+def draw(layout, state, operator):
+    """Row above the search: link field and Spawn button."""
+    row = layout.row(align=True)
+    row.prop(state, "inspect_link", text="", icon="LINKED", placeholder="Inspect link")
+    sub = row.row(align=True)
+    sub.enabled = bool(state.inspect_link.strip())
+    sub.operator(operator, text="Spawn", icon="IMPORT").link = state.inspect_link

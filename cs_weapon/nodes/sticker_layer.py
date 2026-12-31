@@ -428,13 +428,15 @@ def _slot(tree, entry, uv, shader, origin, vec=None):
         if glit is not None:
             wire(glit.outputs["Color"], "Glitter Mask")
         if ST.ROLE_FLAKES in present:
-            tiling = node("ShaderNodeMapping", "FLAKE_TILING", -1300, y[0])
-            # csgo_weapon: sticker UV x g_flGlitterScaleSticker0 (1) x 1.75
-            tiling.inputs["Scale"].default_value = (1.75, 1.75, 1.75)
-            links.new(vec, tiling.inputs["Vector"])
+            tiling = node("ShaderNodeGroup", "FLAKE_COORDS", -1300, y[0])
+            tiling.node_tree = SG.ensure_group("FLAKE_COORDS")
+            links.new(vec, tiling.inputs["UV"])
             flakes = tex(ST.ROLE_FLAKES, tiling.outputs["Vector"], extension="REPEAT")
             if flakes is not None:
-                wire(flakes.outputs["Color"], "Flake Normal")
+                second = tex(ST.ROLE_FLAKES, tiling.outputs["Vector 2"], extension="REPEAT")
+                for layer, suffix in ((flakes, ""), (second, " 2")):
+                    wire(layer.outputs["Color"], "Flake Normal" + suffix)
+                    wire(layer.outputs["Alpha"], "Flake Mask" + suffix)
                 setv(group, "Use Flake Texture", 1.0)
     if finish in ("HOLO", "LENTICULAR") and ST.ROLE_HOLOMASK in present:
         coords = node("ShaderNodeGroup", "HOLO_COORDS", -1300, y[0] - 100)
@@ -451,6 +453,7 @@ def _slot(tree, entry, uv, shader, origin, vec=None):
             links.new(coords.outputs["Vector"], proc.inputs["Vector"])
             spectrum_out = proc.outputs["Color"]
         else:
+            setv(coords, "Spectrum Height", max(1, spectrum.image.size[1]))
             spectrum_out = spectrum.outputs["Color"]
         wire(spectrum_out, "Spectrum Color")
 

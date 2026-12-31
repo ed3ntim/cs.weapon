@@ -6,7 +6,6 @@
     seed.py          pattern seed -> rolled paint variables (Valve RNG)
     pattern.py       pattern texture coordinate transform
     wear.py          float tiers and clamping
-    inspect_link.py  CS2 preview links (in-game reference views)
     stickers.py      stickers of a cs.sticker library (weapon sticker slots)
     registry.py      Blender glue: shared catalog, UI list mirror, previews
     sticker_registry.py  the same for the sticker library
