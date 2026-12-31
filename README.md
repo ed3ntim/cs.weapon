@@ -141,6 +141,8 @@ python tools/export_cs2_weapons.py --out D:/cs2_weapons --download-s2v
 - `--download-s2v` fetches Source2Viewer-CLI; alternatively `--s2v <path>`.
 - `--only weapon_ak47,weapon_knife_karambit` exports only some weapons.
 - `--rig` adds the skeletons and animations, as the button does.
+- The raw export (about 26 GB) is deleted at the end; `--keep-raw` keeps it
+  in `--out`. The `--skip-export` options below need it.
 - `--skip-export` rebuilds the library from the existing raw export.
 - `--skip-export --sticker-markup` adds the sticker slots and charm points
   of the models to an existing library, `--skip-export --rig` the

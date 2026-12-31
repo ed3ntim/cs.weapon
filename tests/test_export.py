@@ -408,6 +408,24 @@ class PathTests(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(tmp, "gloves", "leather_handwraps",
                                                         "glove_handwrap.rig.glb")))
 
+    def test_raw_export_is_deleted(self):
+        import types
+        # (keep_raw, skip_export, build fails) -> raw folders still there
+        for keep, skip, fails, left in ((False, False, False, False), (True, False, False, True),
+                                        (False, True, False, True), (False, False, True, True)):
+            with self.subTest(keep=keep, skip=skip, fails=fails), tempfile.TemporaryDirectory() as tmp:
+                ex = X.Exporter(types.SimpleNamespace(out=tmp, keep_raw=keep, skip_export=skip))
+                _write(ex.raw, "a/b.txt", "x")
+                _write(ex.raw_nodecode(), "a/b.txt", "x")
+                _write(tmp, "paints_raw/normal.png", "x")
+                ex.export_library = lambda: 1 / 0 if fails else None
+                if fails:
+                    self.assertRaises(ZeroDivisionError, ex.run)
+                else:
+                    ex.run()
+                self.assertEqual([os.path.isdir(os.path.join(tmp, d)) for d in ("_raw", "_raw_nodecode")], [left] * 2)
+                self.assertTrue(os.path.isfile(os.path.join(tmp, "paints_raw", "normal.png")))
+
     def test_glb_meshes(self):
         gltf = {
             "asset": {"version": "2.0"},

@@ -20,7 +20,7 @@ What it does:
    (both meshes: HD and legacy UV layout) and its decompiled .vmdl
    (StatTrak / name tag / charm attachments), plus <model>.rig.glb with
    skeleton and animations (spawn as armature; add to an existing library
-   with --skip-export --rig),
+   with --skip-export --rig, needs a raw export kept with --keep-raw),
 3. decompiles the weapon materials and their composite inputs (masks,
    cavity, AO, position, surface, size parameters for the pattern scale),
 4. decompiles every paint kit's composite material (seed ranges) and paint
@@ -1072,6 +1072,12 @@ class Exporter:
         return "shaders_glove/index.json"
 
     def run(self):
+        self.export_library()
+        if not self.args.keep_raw and not self.args.skip_export:
+            for folder in (RAW_DIR, RAW_NODECODE_DIR):
+                shutil.rmtree(os.path.join(self.out, folder), ignore_errors=True)
+
+    def export_library(self):
         args = self.args
         loc_file = f"resource/csgo_{args.language}.txt"
         items_file = raw_path(self.raw, ITEMS_GAME, ".txt")
@@ -1086,7 +1092,7 @@ class Exporter:
             with open(listing_file, "w", encoding="utf-8") as fh:
                 fh.write("\n".join(vpk_listing(self.exe, self.vpk)))
         if not os.path.isfile(items_file) or not os.path.isfile(listing_file):
-            raise SystemExit("raw metadata missing: run without --skip-export")
+            raise SystemExit("raw metadata missing: run without --skip-export (--keep-raw keeps it)")
         with open(listing_file, encoding="utf-8") as fh:
             listing = fh.read().splitlines()
         items = self.items = Items(items_file)
@@ -1545,7 +1551,10 @@ def main():
     ap.add_argument("--language", default="english", help="localization for names (default english)")
     ap.add_argument("--only", default="", help="comma separated weapon item names, e.g. weapon_ak47")
     ap.add_argument("--threads", type=int, default=max(2, (os.cpu_count() or 4) - 1))
-    ap.add_argument("--skip-export", action="store_true", help="reuse an existing <out>/_raw export")
+    ap.add_argument("--keep-raw", action="store_true",
+                    help="keep the raw Source2Viewer export in <out>/_raw (about 26 GB, needed for --skip-export)")
+    ap.add_argument("--skip-export", action="store_true",
+                    help="reuse an existing <out>/_raw export (needs --keep-raw on the previous run)")
     ap.add_argument("--sticker-markup", action="store_true",
                     help="with --skip-export: read the sticker slots and charm areas of the models again (needs CS2)")
     ap.add_argument("--rig", action="store_true",
